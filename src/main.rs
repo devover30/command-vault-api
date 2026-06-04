@@ -8,7 +8,6 @@ use chrono::{NaiveDateTime, TimeZone};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, sqlite::SqlitePool};
-use std::process::exit;
 use tokio::signal;
 use tower_http::cors::CorsLayer;
 
@@ -174,15 +173,8 @@ async fn main() {
     let tz = std::env::var("TZ").unwrap_or_else(|_| "UTC".into());
     println!("Timezone: {tz}");
 
-    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|e| {
-        println!(
-            "DATABASE_URL env var not set (e.g. postgres://user:pass@host/db). \
-         Set it in .env or your shell environment. {}",
-            e
-        );
-        exit(1);
-    });
-    // create DB file if it doesn't exist
+    let db_url = db_url();
+
     let pool = SqlitePool::connect(&db_url)
         .await
         .expect("failed to open database");
@@ -265,5 +257,25 @@ fn convert(row: CommandRow) -> Command {
         command: row.command,
         tags: row.tags,
         created_at: to_local_time(&row.created_at),
+    }
+}
+
+// ── DB connection ─────────────────────────────────────────────────────────────
+
+/// Build a connection URL that always has ?mode=rwc so SQLite creates the
+/// file automatically if it doesn't exist yet.
+/// Reads DATABASE_URL from env (set by Docker / docker-compose), falls back
+/// to a local dev path.
+fn db_url() -> String {
+    let base = std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite://vault.db".to_string());
+
+    // strip any existing mode param then append rwc
+    // e.g. "sqlite:///app/data/vault.db" → "sqlite:///app/data/vault.db?mode=rwc"
+    if base.contains("mode=") {
+        base
+    } else if base.contains('?') {
+        format!("{}&mode=rwc", base)
+    } else {
+        format!("{}?mode=rwc", base)
     }
 }

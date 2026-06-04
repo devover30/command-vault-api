@@ -67,8 +67,12 @@ COPY --from=builder \
 # Copy migrations so sqlx::migrate!() can run them
 COPY --from=builder /app/migrations ./migrations
 
-# DB file lives in a named volume mounted here
-RUN mkdir -p /app/data && chown vault:vault /app/data
+# /app/data is where vault.db will be created at runtime.
+# Must be owned by the vault user so the process can write to it.
+# NOTE: do NOT copy any vault.db here — the app creates it on first start.
+RUN mkdir -p /app/data \
+ && chown -R vault:vault /app/data \
+ && chown vault:vault /app/command-vault-api
 
 USER vault
 

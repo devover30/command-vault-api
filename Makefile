@@ -7,6 +7,14 @@ TAR     := $(IMAGE)-$(TAG).tar
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: build tar load up down clean help
 
+## prepare — snapshot sqlx queries for offline Docker builds (run once after changing queries)
+prepare:
+	DATABASE_URL="sqlite://vault.db?mode=rwc" sqlx database create
+	DATABASE_URL="sqlite://vault.db?mode=rwc" sqlx migrate run
+	DATABASE_URL="sqlite://vault.db?mode=rwc" cargo sqlx prepare
+	@echo ">>> .sqlx/ updated — commit it to git"
+
+
 ## build   — build the Docker image
 build:
 	@echo ">>> Building $(FULL) ..."
