@@ -1,0 +1,23 @@
+services:
+
+  api:
+    image: command-vault-api:latest   # built by Makefile / build.sh
+    container_name: command-vault-api
+    restart: unless-stopped
+    ports:
+      - "3000:3000"                   # host:container
+    environment:
+      DATABASE_URL: sqlite:///app/data/vault.db
+      TZ: Asia/Kolkata
+    volumes:
+      - vault-data:/app/data          # persists vault.db across restarts
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/commands || exit 1"]
+      interval: 30s
+      timeout:  5s
+      retries:  3
+      start_period: 5s
+
+volumes:
+  vault-data:
+    driver: local
