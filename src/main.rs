@@ -1,17 +1,29 @@
-use std::{net::SocketAddr, process::exit};
-
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::StatusCode,
     routing::{delete, get, post, put},
 };
+use chrono::{NaiveDateTime, TimeZone};
+use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, sqlite::SqlitePool};
+use std::process::exit;
 use tokio::signal;
 use tower_http::cors::CorsLayer;
 
-// ── Database model ────────────────────────────────────────────────────────────
+// ── Database model (raw UTC from SQLite) ──────────────────────────────────────
+
+#[derive(Debug, FromRow)]
+struct CommandRow {
+    id: i64,
+    description: String,
+    command: String,
+    tags: String,
+    created_at: String, // SQLite returns "YYYY-MM-DD HH:MM:SS" in UTC
+}
+
+// ── API response model (local time) ──────────────────────────────────────────
 
 #[derive(Debug, Serialize, FromRow)]
 struct Command {
@@ -50,11 +62,11 @@ async fn list_commands(
     State(pool): State<SqlitePool>,
     Query(params): Query<SearchParams>,
 ) -> Result<Json<Vec<Command>>, StatusCode> {
-    let rows = match params.search.as_deref() {
+    let rows: Vec<CommandRow> = match params.search.as_deref() {
         Some(q) => {
             let like = format!("%{}%", q);
             sqlx::query_as!(
-                Command,
+                CommandRow,
                 "SELECT id, description, command, tags, created_at
                  FROM commands
                  WHERE description LIKE ?1 OR command LIKE ?1 OR tags LIKE ?1
@@ -66,17 +78,17 @@ async fn list_commands(
         }
         None => {
             sqlx::query_as!(
-                Command,
+                CommandRow,
                 "SELECT id, description, command, tags, created_at
                  FROM commands ORDER BY id DESC"
             )
             .fetch_all(&pool)
             .await
         }
-    };
+    }
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    rows.map(Json)
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+    Ok(Json(rows.into_iter().map(convert).collect()))
 }
 
 // POST /commands
@@ -159,6 +171,9 @@ async fn delete_command(State(pool): State<SqlitePool>, Path(id): Path<i64>) -> 
 async fn main() {
     let _ = dotenvy::dotenv();
 
+    let tz = std::env::var("TZ").unwrap_or_else(|_| "UTC".into());
+    println!("Timezone: {tz}");
+
     let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|e| {
         println!(
             "DATABASE_URL env var not set (e.g. postgres://user:pass@host/db). \
@@ -218,4 +233,37 @@ async fn shutdown_signal() {
     }
 
     println!("signal received, starting graceful shutdown");
+}
+
+// ── Timezone helper ───────────────────────────────────────────────────────────
+
+/// Read TZ env var (e.g. "Asia/Kolkata"), default to UTC if missing or invalid.
+/// Converts a raw SQLite UTC string → local time string with offset.
+///
+/// Input:  "2026-06-04 10:00:00"         (UTC, from SQLite)
+/// Output: "2026-06-04 15:30:00 +05:30"  (IST, if TZ=Asia/Kolkata)
+fn to_local_time(utc_str: &str) -> String {
+    let tz: Tz = std::env::var("TZ")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(chrono_tz::UTC);
+
+    // parse the bare datetime SQLite gives us
+    let naive = NaiveDateTime::parse_from_str(utc_str, "%Y-%m-%d %H:%M:%S").unwrap_or_default();
+
+    // treat it as UTC, then convert to the target timezone
+    let utc_dt = chrono::Utc.from_utc_datetime(&naive);
+    let local = utc_dt.with_timezone(&tz);
+
+    local.format("%Y-%m-%d %H:%M:%S %z").to_string()
+}
+
+fn convert(row: CommandRow) -> Command {
+    Command {
+        id: row.id,
+        description: row.description,
+        command: row.command,
+        tags: row.tags,
+        created_at: to_local_time(&row.created_at),
+    }
 }
