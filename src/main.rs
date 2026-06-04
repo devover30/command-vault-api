@@ -1,4 +1,4 @@
-use std::process::exit;
+use std::{net::SocketAddr, process::exit};
 
 use axum::{
     Json, Router,
@@ -8,6 +8,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, sqlite::SqlitePool};
+use tokio::signal;
 use tower_http::cors::CorsLayer;
 
 // ── Database model ────────────────────────────────────────────────────────────
@@ -177,13 +178,44 @@ async fn main() {
         .await
         .expect("migrations failed");
 
-    //let app = Router::new()
-    //    .route("/commands", get(list_commands).post(create_command))
-    //    .route("/commands/:id", put(update_command).delete(delete_command))
-    //    .layer(CorsLayer::permissive()) // allow Vue dev server on :5173
-    //    .with_state(pool);
+    let app = Router::new()
+        .route("/commands", get(list_commands))
+        .route("/commands", post(create_command))
+        .route("/commands/{id}", put(update_command))
+        .route("/commands/{id}", delete(delete_command))
+        .layer(CorsLayer::permissive()) // allow Vue dev server on :5173
+        .with_state(pool);
 
-    //let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
-    //println!("API running on http://localhost:3000");
+    //let addr = SocketAddr::from(([0, 0, 0, 0], 3000));
+
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    println!("API running on http://localhost:3000");
+    axum::serve(listener, app.into_make_service())
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .unwrap();
     //axum::serve(listener, app).await.unwrap();
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        signal::ctrl_c()
+            .await
+            .expect("failed to install Ctrl+C handler");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        signal::unix::signal(signal::unix::SignalKind::terminate())
+            .expect("failed to install signal handler")
+            .recv()
+            .await;
+    };
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+
+    println!("signal received, starting graceful shutdown");
 }
