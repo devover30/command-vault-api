@@ -11,6 +11,8 @@ services:
       TZ: Asia/Kolkata
     volumes:
       - vault-data:/app/data          # persists vault.db across restarts
+    networks:
+      - command-vault-network
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3000/commands || exit 1"]
       interval: 30s
@@ -21,3 +23,9 @@ services:
 volumes:
   vault-data:
     driver: local
+
+networks:
+  command-vault-network:
+    name:
+      command-vault-network
+    driver: bridge
