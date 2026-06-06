@@ -21,6 +21,11 @@ build:
 	docker build -t $(FULL) .
 	@echo ">>> Done: $(FULL)"
 
+build-pi:
+	@echo ">>> Building $(IMAGE)-pi:$(TAG) ..."
+	docker build --platform linux/arm64 -t $(IMAGE)-pi:$(TAG) .
+	@echo ">>> DONE $(IMAGE)-pi:$(TAG)"
+
 ## tar     — save the image to a .tar file
 tar: build
 	@echo ">>> Packaging $(FULL) → $(TAR) ..."

@@ -14,6 +14,20 @@ RUN apk add --no-cache \
         openssl-dev \
         openssl-libs-static
 
+# Resolve the correct MUSL target triple from the build platform.
+# TARGETARCH is injected by `docker build --platform` automatically.
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+      amd64) echo "x86_64-unknown-linux-musl"   > /target ;; \
+      arm64) echo "aarch64-unknown-linux-musl"  > /target ;; \
+      arm)   echo "armv7-unknown-linux-musleabihf" > /target ;; \
+      *)     echo "Unsupported arch: $TARGETARCH" >&2; exit 1 ;; \
+    esac
+
+
+# Install the correct Rust target for this platform
+RUN rustup target add "$(cat /target)"
+
 WORKDIR /app
 
 # ── Dependency cache layer ──────────────────
@@ -27,7 +41,7 @@ RUN mkdir src && echo 'fn main(){}' > src/main.rs
 
 # Build deps only (release, fully static via MUSL)
 ENV RUSTFLAGS="-C target-feature=+crt-static"
-RUN cargo build --release --target x86_64-unknown-linux-musl 2>/dev/null || true
+RUN cargo build --release --target "$(cat /target)" 2>/dev/null || true
 
 # ── Real build ──────────────────────────────
 COPY src        ./src
@@ -42,7 +56,7 @@ ENV  SQLX_OFFLINE=true
 # Touch main.rs so cargo knows it changed
 RUN touch src/main.rs
 
-RUN cargo build --release --target x86_64-unknown-linux-musl
+RUN cargo build --release --target "$(cat /target)"
 
 # ─────────────────────────────────────────────
 # Stage 2 — Runtime (scratch-like Alpine)
@@ -61,7 +75,7 @@ WORKDIR /app
 
 # Copy compiled binary
 COPY --from=builder \
-     /app/target/x86_64-unknown-linux-musl/release/command-vault-api \
+     /app/target/$(cat /target)/release/command-vault-api \
      ./command-vault-api
 
 # Copy migrations so sqlx::migrate!() can run them
