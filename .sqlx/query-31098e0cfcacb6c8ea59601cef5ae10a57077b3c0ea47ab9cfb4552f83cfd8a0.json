@@ -1,12 +1,12 @@
 {
-  "db_name": "SQLite",
-  "query": "SELECT id, description, command, tags, created_at\n                 FROM commands\n                 WHERE description LIKE ?1 OR command LIKE ?1 OR tags LIKE ?1\n                 ORDER BY id DESC",
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, description, command, tags, created_at\n                 FROM commands\n                 WHERE description LIKE $1 OR command LIKE $1 OR tags LIKE $1\n                 ORDER BY id DESC",
   "describe": {
     "columns": [
       {
-        "name": "id",
         "ordinal": 0,
-        "type_info": "Integer",
+        "name": "id",
+        "type_info": "Int8",
         "origin": {
           "Table": {
             "table": "commands",
@@ -15,8 +15,8 @@
         }
       },
       {
-        "name": "description",
         "ordinal": 1,
+        "name": "description",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -26,8 +26,8 @@
         }
       },
       {
-        "name": "command",
         "ordinal": 2,
+        "name": "command",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -37,8 +37,8 @@
         }
       },
       {
-        "name": "tags",
         "ordinal": 3,
+        "name": "tags",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -48,9 +48,9 @@
         }
       },
       {
-        "name": "created_at",
         "ordinal": 4,
-        "type_info": "Text",
+        "name": "created_at",
+        "type_info": "Timestamptz",
         "origin": {
           "Table": {
             "table": "commands",
@@ -60,7 +60,9 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Left": [
+        "Text"
+      ]
     },
     "nullable": [
       false,
@@ -70,5 +72,5 @@
       false
     ]
   },
-  "hash": "0744b9e249d0b25bfc623b09844484e3b610b89c16b0109b76f1967254b0f0a8"
+  "hash": "31098e0cfcacb6c8ea59601cef5ae10a57077b3c0ea47ab9cfb4552f83cfd8a0"
 }

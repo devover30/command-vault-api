@@ -1,12 +1,12 @@
 {
-  "db_name": "SQLite",
-  "query": "INSERT INTO commands (description, command, tags)\n         VALUES (?1, ?2, ?3)\n         RETURNING id, description, command, tags, created_at",
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO commands (description, command, tags)\n         VALUES ($1, $2, $3)\n         RETURNING id, description, command, tags, created_at",
   "describe": {
     "columns": [
       {
-        "name": "id",
         "ordinal": 0,
-        "type_info": "Integer",
+        "name": "id",
+        "type_info": "Int8",
         "origin": {
           "Table": {
             "table": "commands",
@@ -15,8 +15,8 @@
         }
       },
       {
-        "name": "description",
         "ordinal": 1,
+        "name": "description",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -26,8 +26,8 @@
         }
       },
       {
-        "name": "command",
         "ordinal": 2,
+        "name": "command",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -37,8 +37,8 @@
         }
       },
       {
-        "name": "tags",
         "ordinal": 3,
+        "name": "tags",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -48,9 +48,9 @@
         }
       },
       {
-        "name": "created_at",
         "ordinal": 4,
-        "type_info": "Text",
+        "name": "created_at",
+        "type_info": "Timestamptz",
         "origin": {
           "Table": {
             "table": "commands",
@@ -60,7 +60,11 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
     },
     "nullable": [
       false,
@@ -70,5 +74,5 @@
       false
     ]
   },
-  "hash": "175f66e3b3d5a8a9ee08995998b0f34fd095b65a5f7c7ec0830ec41263b01c5c"
+  "hash": "ce8324c022478b124db4140a3a4e2b42a4f6fe5fcd9474776a1aadab1804f633"
 }

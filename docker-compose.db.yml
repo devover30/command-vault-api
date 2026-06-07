@@ -1,0 +1,35 @@
+# docker-compose.db.yml
+# ──────────────────────────────────────────────────────────────────────────────
+# Starts ONLY the Postgres container.
+# Use during local development to run `cargo run` against a real Postgres
+# without spinning up the API container.
+#
+# Usage:
+#   make db-up      → start Postgres
+#   make db-down    → stop Postgres
+#   make prepare    → run sqlx prepare against this running Postgres
+# ──────────────────────────────────────────────────────────────────────────────
+services:
+
+  postgres:
+    image: postgres:17.6-alpine3.21
+    container_name: vault-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"           # exposed so cargo run / sqlx CLI can connect from host
+    environment:
+      POSTGRES_USER: db_user
+      POSTGRES_PASSWORD: vault_passwd
+      POSTGRES_DB: vault_db
+    volumes:
+      - vault-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U db_user -d vault_db"]
+      interval: 5s
+      timeout:  3s
+      retries:  10
+      start_period: 10s
+
+volumes:
+  vault-pg-data:
+    driver: local

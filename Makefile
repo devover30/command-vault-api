@@ -7,11 +7,20 @@ TAR     := $(IMAGE)-$(TAG).tar
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: build tar load up down clean help
 
+## db-up     — start only Postgres (for local dev / sqlx prepare)
+db-up:
+	docker compose -f docker-compose.db.yml up -d
+	@echo ">>> Waiting for Postgres to be ready..."
+	@until docker exec vault-postgres pg_isready -U db_user -d vault_db > /dev/null 2>&1; do sleep 1; done
+	@echo ">>> Postgres is ready at localhost:5432"
+ 
+## db-down   — stop the Postgres container
+db-down:
+	docker compose -f docker-compose.db.yml down
+
 ## prepare — snapshot sqlx queries for offline Docker builds (run once after changing queries)
 prepare:
-	DATABASE_URL="sqlite://vault.db?mode=rwc" sqlx database create
-	DATABASE_URL="sqlite://vault.db?mode=rwc" sqlx migrate run
-	DATABASE_URL="sqlite://vault.db?mode=rwc" cargo sqlx prepare
+	cargo sqlx prepare
 	@echo ">>> .sqlx/ updated — commit it to git"
 
 

@@ -5,7 +5,6 @@ use axum::{
     routing::{delete, get, post, put},
 };
 use chrono::{DateTime, Utc};
-use chrono::{NaiveDateTime, TimeZone};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
@@ -59,7 +58,7 @@ struct SearchParams {
 
 // GET /commands  or  GET /commands?search=docker
 async fn list_commands(
-    State(pool): State<SqlitePool>,
+    State(pool): State<PgPool>,
     Query(params): Query<SearchParams>,
 ) -> Result<Json<Vec<Command>>, StatusCode> {
     let rows: Vec<CommandRow> = match params.search.as_deref() {
@@ -69,7 +68,7 @@ async fn list_commands(
                 CommandRow,
                 "SELECT id, description, command, tags, created_at
                  FROM commands
-                 WHERE description LIKE ?1 OR command LIKE ?1 OR tags LIKE ?1
+                 WHERE description LIKE $1 OR command LIKE $1 OR tags LIKE $1
                  ORDER BY id DESC",
                 like
             )
@@ -93,15 +92,15 @@ async fn list_commands(
 
 // POST /commands
 async fn create_command(
-    State(pool): State<SqlitePool>,
+    State(pool): State<PgPool>,
     Json(body): Json<CreateCommand>,
 ) -> Result<(StatusCode, Json<Command>), StatusCode> {
     let tags = body.tags.unwrap_or_default();
 
     let row = sqlx::query_as!(
-        Command,
+        CommandRow,
         "INSERT INTO commands (description, command, tags)
-         VALUES (?1, ?2, ?3)
+         VALUES ($1, $2, $3)
          RETURNING id, description, command, tags, created_at",
         body.description,
         body.command,
@@ -111,19 +110,19 @@ async fn create_command(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    Ok((StatusCode::CREATED, Json(row)))
+    Ok((StatusCode::CREATED, Json(convert(row))))
 }
 
 // PUT /commands/:id
 async fn update_command(
-    State(pool): State<SqlitePool>,
+    State(pool): State<PgPool>,
     Path(id): Path<i64>,
     Json(body): Json<UpdateCommand>,
 ) -> Result<Json<Command>, StatusCode> {
     // fetch existing first so we can merge fields
     let existing = sqlx::query_as!(
-        Command,
-        "SELECT id, description, command, tags, created_at FROM commands WHERE id = ?1",
+        CommandRow,
+        "SELECT id, description, command, tags, created_at FROM commands WHERE id = $1",
         id
     )
     .fetch_optional(&pool)
@@ -136,9 +135,9 @@ async fn update_command(
     let tags = body.tags.unwrap_or(existing.tags);
 
     let row = sqlx::query_as!(
-        Command,
-        "UPDATE commands SET description = ?1, command = ?2, tags = ?3
-         WHERE id = ?4
+        CommandRow,
+        "UPDATE commands SET description = $1, command = $2, tags = $3
+         WHERE id = $4
          RETURNING id, description, command, tags, created_at",
         description,
         command,
@@ -149,12 +148,12 @@ async fn update_command(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    Ok(Json(row))
+    Ok(Json(convert(row)))
 }
 
 // DELETE /commands/:id
-async fn delete_command(State(pool): State<SqlitePool>, Path(id): Path<i64>) -> StatusCode {
-    let result = sqlx::query!("DELETE FROM commands WHERE id = ?1", id)
+async fn delete_command(State(pool): State<PgPool>, Path(id): Path<i64>) -> StatusCode {
+    let result = sqlx::query!("DELETE FROM commands WHERE id = $1", id)
         .execute(&pool)
         .await;
 

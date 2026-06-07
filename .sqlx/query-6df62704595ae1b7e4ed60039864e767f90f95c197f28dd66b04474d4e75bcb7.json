@@ -1,12 +1,12 @@
 {
-  "db_name": "SQLite",
-  "query": "UPDATE commands SET description = ?1, command = ?2, tags = ?3\n         WHERE id = ?4\n         RETURNING id, description, command, tags, created_at",
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, description, command, tags, created_at FROM commands WHERE id = $1",
   "describe": {
     "columns": [
       {
-        "name": "id",
         "ordinal": 0,
-        "type_info": "Integer",
+        "name": "id",
+        "type_info": "Int8",
         "origin": {
           "Table": {
             "table": "commands",
@@ -15,8 +15,8 @@
         }
       },
       {
-        "name": "description",
         "ordinal": 1,
+        "name": "description",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -26,8 +26,8 @@
         }
       },
       {
-        "name": "command",
         "ordinal": 2,
+        "name": "command",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -37,8 +37,8 @@
         }
       },
       {
-        "name": "tags",
         "ordinal": 3,
+        "name": "tags",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -48,9 +48,9 @@
         }
       },
       {
-        "name": "created_at",
         "ordinal": 4,
-        "type_info": "Text",
+        "name": "created_at",
+        "type_info": "Timestamptz",
         "origin": {
           "Table": {
             "table": "commands",
@@ -60,7 +60,9 @@
       }
     ],
     "parameters": {
-      "Right": 4
+      "Left": [
+        "Int8"
+      ]
     },
     "nullable": [
       false,
@@ -70,5 +72,5 @@
       false
     ]
   },
-  "hash": "60a3398c88086aa17774c2d43390afe5a03b7f61edb100694070b541d4c4dc9e"
+  "hash": "6df62704595ae1b7e4ed60039864e767f90f95c197f28dd66b04474d4e75bcb7"
 }
