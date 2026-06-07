@@ -4,10 +4,11 @@ use axum::{
     http::StatusCode,
     routing::{delete, get, post, put},
 };
+use chrono::{DateTime, Utc};
 use chrono::{NaiveDateTime, TimeZone};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, sqlite::SqlitePool};
+use sqlx::{FromRow, PgPool};
 use tokio::signal;
 use tower_http::cors::CorsLayer;
 
@@ -19,7 +20,7 @@ struct CommandRow {
     description: String,
     command: String,
     tags: String,
-    created_at: String, // SQLite returns "YYYY-MM-DD HH:MM:SS" in UTC
+    created_at: DateTime<Utc>,
 }
 
 // ── API response model (local time) ──────────────────────────────────────────
@@ -175,7 +176,7 @@ async fn main() {
 
     let db_url = db_url();
 
-    let pool = SqlitePool::connect(&db_url)
+    let pool = PgPool::connect(&db_url)
         .await
         .expect("failed to open database");
 
@@ -230,52 +231,31 @@ async fn shutdown_signal() {
 // ── Timezone helper ───────────────────────────────────────────────────────────
 
 /// Read TZ env var (e.g. "Asia/Kolkata"), default to UTC if missing or invalid.
-/// Converts a raw SQLite UTC string → local time string with offset.
-///
-/// Input:  "2026-06-04 10:00:00"         (UTC, from SQLite)
-/// Output: "2026-06-04 15:30:00 +05:30"  (IST, if TZ=Asia/Kolkata)
-fn to_local_time(utc_str: &str) -> String {
-    let tz: Tz = std::env::var("TZ")
+fn local_tz() -> Tz {
+    std::env::var("TZ")
         .ok()
         .and_then(|s| s.parse().ok())
-        .unwrap_or(chrono_tz::UTC);
-
-    // parse the bare datetime SQLite gives us
-    let naive = NaiveDateTime::parse_from_str(utc_str, "%Y-%m-%d %H:%M:%S").unwrap_or_default();
-
-    // treat it as UTC, then convert to the target timezone
-    let utc_dt = chrono::Utc.from_utc_datetime(&naive);
-    let local = utc_dt.with_timezone(&tz);
-
-    local.format("%Y-%m-%d %H:%M:%S %z").to_string()
+        .unwrap_or(chrono_tz::UTC)
 }
 
 fn convert(row: CommandRow) -> Command {
+    let tz = local_tz();
+    let local = row.created_at.with_timezone(&tz);
     Command {
         id: row.id,
         description: row.description,
         command: row.command,
         tags: row.tags,
-        created_at: to_local_time(&row.created_at),
+        created_at: local.format("%Y-%m-%d %H:%M:%S %z").to_string(),
     }
 }
 
 // ── DB connection ─────────────────────────────────────────────────────────────
 
-/// Build a connection URL that always has ?mode=rwc so SQLite creates the
-/// file automatically if it doesn't exist yet.
 /// Reads DATABASE_URL from env (set by Docker / docker-compose), falls back
 /// to a local dev path.
 fn db_url() -> String {
-    let base = std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite://vault.db".to_string());
+    let base = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
 
-    // strip any existing mode param then append rwc
-    // e.g. "sqlite:///app/data/vault.db" → "sqlite:///app/data/vault.db?mode=rwc"
-    if base.contains("mode=") {
-        base
-    } else if base.contains('?') {
-        format!("{}&mode=rwc", base)
-    } else {
-        format!("{}?mode=rwc", base)
-    }
+    return base;
 }
